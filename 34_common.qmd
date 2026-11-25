@@ -1,0 +1,94 @@
+# Common {.unnumbered}
+
+In this page, we ...
+
+```{r prep}
+#| eval: false
+#| message: false
+#| warning: false
+library(tidyverse)
+ducke <- read_tsv("data/derived_data/ducke_sum.tsv") |> 
+  left_join(read_tsv("data/derived_data/ducke_habitat.tsv") |> 
+              select(species, habitat) |> 
+              separate(species, c("genus", "species"))) |> 
+  mutate(scientific = paste(genus, species)) %>% 
+  left_join(read_tsv("data/derived_data/cor_tab.tsv")) %>% 
+  select(family_cleaned, genus_cleaned, species_cleaned, hand, abundance, habitat) %>% 
+  filter(!is.na(species_cleaned)) %>% 
+   rename_all(~ gsub("_cleaned", "", .)) %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  unique()
+paracou <- read_tsv("data/derived_data/paracou_sum.tsv") %>% 
+  left_join(read_tsv("data/derived_data/paracou_habitat.tsv") |> 
+              select(binomial, habitat) |> 
+              separate(binomial, c("genus", "species"))) |> 
+  mutate(scientific = paste(genus, species)) %>% 
+  left_join(read_tsv("data/derived_data/cor_tab.tsv")) %>% 
+  select(family_cleaned, genus_cleaned, species_cleaned, hand, abundance, habitat) %>% 
+  filter(!is.na(species_cleaned)) %>% 
+   rename_all(~ gsub("_cleaned", "", .)) %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  unique()
+data <- list(Ducke = ducke, Paracou = paracou) %>% 
+  bind_rows(.id = "site") %>% 
+  select(-scientific) %>% 
+  gather(variable, value, -site, -family, -genus, -species) %>% 
+  mutate(variable = paste0(variable, "_", site)) %>% 
+  select(-site) %>% 
+  group_by(variable, family, genus, species) %>% 
+  summarise_all(~ ifelse(is.numeric(.), mean(.), paste0(unique(.)))) %>% 
+  pivot_wider(names_from = variable, values_from = value) %>% 
+  mutate(across(all_of(c("abundance_Ducke", "abundance_Paracou",
+                  "hand_Ducke", "hand_Paracou")), as.numeric)) |> 
+  rowwise() %>% 
+  mutate(hand_mean = mean(c(hand_Paracou, hand_Ducke), na.rm = TRUE)) %>% 
+  mutate(abundance_mean = mean(c(abundance_Paracou, abundance_Ducke), na.rm = TRUE)) %>% 
+  arrange(desc(abundance_mean)) |>
+  mutate(abundance_class_Paracou = ifelse(abundance_Paracou < 1, 
+                                          "Rare", "Abundant"),
+         abundance_class_Ducke = ifelse(abundance_Ducke < 1,
+                                        "Rare", "Abundant")) |> 
+  mutate(abundance_class_mean = ifelse(abundance_class_Paracou == abundance_class_Ducke,
+                                       abundance_class_Paracou, "Disagreement")) |> 
+  mutate(habita_mean = ifelse(habitat_Paracou == habitat_Ducke,
+                              habitat_Paracou, "Disagreement")) |> 
+  na.omit()
+write_tsv(data, "data/derived_data/potential_species.tsv")
+```
+
+```{r set}
+#| message: false
+#| warning: false
+library(tidyverse)
+data <- read_tsv("data/derived_data/potential_species.tsv")
+```
+
+```{r common}
+#| message: false
+data |> 
+  select(habitat_Paracou, habitat_Ducke, 
+         abundance_class_Paracou, abundance_class_Ducke,
+         genus, species) |> 
+  na.omit() |> 
+  unique() |> 
+  group_by(habitat_Paracou, habitat_Ducke, 
+           abundance_class_Paracou, abundance_class_Ducke) |> 
+  summarise(n = n()) |> 
+  ungroup() |> 
+  rowwise() |> 
+  mutate(habitat = paste0(unique(sort(c(habitat_Paracou, habitat_Ducke))),
+                          collapse = " ")) |> 
+  mutate(abundance = paste0(unique(sort(c(abundance_class_Paracou,
+                                          abundance_class_Ducke))),
+                            collapse = " ")) |> 
+  select(-habitat_Paracou, -habitat_Ducke,
+         -abundance_class_Paracou, -abundance_class_Ducke) |> 
+  group_by(habitat, abundance) |> 
+  summarise(n = sum(n)) |> 
+  pivot_wider(names_from = abundance, values_from = n) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(habitat) |> 
+  knitr::kable()
+```
+
+## 

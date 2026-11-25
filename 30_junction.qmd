@@ -1,0 +1,9 @@
+# Junction {.unnumbered}
+
+Following pages are made for all joining Ducke and Paracou data. Right now the include:
+
+- **species**: species taxonomic correction based on World Flora Online (WFO)
+
+- **abundance**: abundance data comparisons across sites and habitats
+
+- **traits**: functional traits available for species of interest in general and for TROLL

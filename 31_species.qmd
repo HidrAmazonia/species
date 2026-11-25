@@ -1,0 +1,104 @@
+# Species {.unnumbered}
+
+We used the World Flora Online backbone to homogenise taxonomy across sites with a strict rule keeping only unique single match. We had 2,186 unique raw records of family, genus, and species that resulted in 1,478 unique corrected scientific names.
+
+```{r prep}
+#| eval: false
+library(tidyverse)
+library(WorldFlora)
+library(fuzzyjoin)
+taxo <- list(
+  Ducke = "data/derived_data/ducke_sum.tsv",
+  Paracou = "data/derived_data/paracou_sum.tsv",
+  Traits = "data/derived_data/paracou_traits.tsv"
+) %>% lapply(read_tsv) %>% 
+  bind_rows(.id = "site") %>% 
+  select(family, genus, species) %>% 
+  unique() %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  arrange(scientific)
+wfo <- read_tsv("data/raw_data/WFO_Backbone.zip")
+wfo_sub <- wfo %>% filter(family %in% taxo$family)
+write_tsv(wfo_sub, "data/derived_data/backbone.tsv")
+cleaned <- WFO.match.fuzzyjoin(
+    spec.data = taxo$scientific,
+    WFO.file = "data/derived_data/backbone.tsv"
+  )
+write_tsv(cleaned, "data/derived_data/wfo_res.tsv")
+read_tsv("data/derived_data/wfo_res.tsv") %>% 
+  filter(Matched, Unique) %>% 
+  select(spec.name, family, genus, specificEpithet, scientificName) %>% 
+  rename(
+    scientific = spec.name,
+    family_cleaned = family,
+    genus_cleaned = genus,
+    species_cleaned = specificEpithet,
+    scientific_cleaned = scientificName
+  ) %>% 
+  unique() %>% 
+  write_tsv("data/derived_data/cor_tab.tsv")
+```
+
+```{r tab}
+#| message: false
+#| warning: false
+library(tidyverse)
+read_tsv("data/derived_data/cor_tab.tsv") %>% 
+  head() %>% 
+  knitr::kable(caption = "Updated taxonomy extract.")
+```
+
+```{r set}
+#| message: false
+#| warning: false
+library(tidyverse)
+ducke <- read_tsv("data/derived_data/ducke_sum.tsv") %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  left_join(read_tsv("data/derived_data/cor_tab.tsv")) %>% 
+  select(family_cleaned, genus_cleaned, species_cleaned, hand, abundance) %>% 
+  filter(!is.na(species_cleaned)) %>% 
+  rename_all(~ gsub("_cleaned", "", .)) %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  unique()
+paracou <- read_tsv("data/derived_data/paracou_sum.tsv") %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  left_join(read_tsv("data/derived_data/cor_tab.tsv")) %>% 
+  select(family_cleaned, genus_cleaned, species_cleaned, hand, abundance) %>% 
+  filter(!is.na(species_cleaned)) %>% 
+  rename_all(~ gsub("_cleaned", "", .)) %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  unique()
+data <- list(Ducke = ducke, Paracou = paracou) %>% 
+  bind_rows(.id = "site") %>% 
+  select(-scientific) %>% 
+  gather(variable, value, -site, -family, -genus, -species) %>% 
+  mutate(variable = paste0(variable, "_", site)) %>% 
+  select(-site) %>% 
+  group_by(variable, family, genus, species) %>% 
+  summarise_all(mean) %>% 
+  pivot_wider(names_from = variable, values_from = value) %>% 
+  rowwise() %>% 
+  mutate(abundance_mean = mean(c(abundance_Paracou, abundance_Ducke), na.rm = TRUE)) %>% 
+  arrange(desc(abundance_mean))
+```
+
+Ducke has a total of 744 species after quick taxonomic correction against 527 Paracou of which only 223 (22.8%) are shared.
+
+```{r venn}
+#| message: false
+#| warning: false
+#| fig-cap: Unique and shared species across sites
+library(ggvenn)
+ggvenn(list('Ducke (72-ha)' = ducke$scientific, 
+            "Paracou (93.75-ha)" = paracou$scientific))
+```
+
+```{r shared_sp_tab}
+t <- bind_rows(
+  head(na.omit(data)),
+  tail(na.omit(data))
+)
+knitr::kable(t, caption = "Top 10 most and least abundant shared species.")
+```
+
+> Beware the first is palm. But the second is the Amazonian hyperdominant *Eschweilera Coariacea.*

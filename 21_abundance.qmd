@@ -1,4 +1,4 @@
-# Paracou {.unnumbered}
+# Abundance {.unnumbered}
 
 ```{r set}
 #| eval: false
@@ -7,7 +7,7 @@ library(sf)
 library(terra)
 paracou <- read_tsv("data/raw_data/paracou/paracou.tsv") %>% 
   filter(Forest == "Paracou") %>% 
-  filter(as.numeric(Plot) %in% 1:15) %>% 
+  filter(as.numeric(Plot) %in% 1:16) %>% 
   group_by(Plot) %>% 
   filter(CensusYear == max(CensusYear)) %>% 
   select(Plot, Family, Genus, Species, idTree, Xutm, Yutm) %>% 
@@ -22,11 +22,13 @@ paracou$hand <- extract(hand, xy)$RelativeElevation_1m
 paracou_sum <- paracou %>% 
   group_by(family, genus, species) %>% 
   summarise(hand = median(hand, na.rm = TRUE),
-            abundance = n()/(6.25*15))
+            abundance = n()/(6.25*15+25))
 write_tsv(paracou_sum, "data/derived_data/paracou_sum.tsv")
 ```
 
-For trees above 10-cm DBH, I used plots 1 to 15 that are all 6.25-ha and computed then the mean abundance across all 15 plots and the associated mean Height Above Nearest Drainage (HAND, m).
+For trees above 10-cm DBH, I used plots 1 to 15 that are all 6.25-ha and the plot 16 that is 25-ha and computed then the mean abundance across all plots and the associated mean Height Above Nearest Drainage (HAND, m) for the last inventory. Future analyses could rely on the same analyses across year to be similar to Ducke. But as the surface is huge it seemed that a single median across 118.75ha was sufficient.
+
+Similar to Ducke, we thus observed a wide variation of abundance across species and HAND from less than 0.01 to more than 10 trees per ha.
 
 ```{r env}
 #| message: false
@@ -40,3 +42,5 @@ read_tsv("data/derived_data/paracou_sum.tsv") %>%
   xlab("Mean HAND [m]") +
   ylab("Mean Abundance [ N/ha]")
 ```
+
+> We should use a minimal abundance based on the represented surface to compare both sites, e.g. 0.02 trees per ha representing 1 tree in 50ha.

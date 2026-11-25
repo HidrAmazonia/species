@@ -1,0 +1,115 @@
+# Traits {.unnumbered}
+
+We gathered trait data for Paracou and French Guiana from Maréchaux et al. (2015), Vleminckx et al. (2021) and Nemtescheck et al. (in prep). We did not use data outside from French Guiana (Guillemot et al., 2022; Santiago et al., 2018), highly specialized data or data already accounted for by Nemtescheck (Ziegler et al., 2019; Ziegler et al., in prep).
+
+We can question ourselves on:
+
+- **area**: the level of data we want for which area. I focused on French Guiana. We could have regional data for TROLL or oppositely focus on Paracou for ecophysiology.
+- **protocol**: we assume for now the protocol to be somewhat similar (to be checked), but if big differences exists this should be accounted for (or even reject some data).
+- **ontogeny**: we assume for now all trees to be adult, but this should be checked.
+- **habitat**: we do not have information on either measurements were made in plateaus or bottom-land, and this might have importance for ecophysiology questions and if possible retrieved.
+
+Missing dataset might include:
+
+- Marion Boisseaux data from Metradica's PhD
+- Others?
+
+Data access:
+
+- Nemetscheck and Ziegler et al. in prep data access is not ensured.
+
+```{r prep}
+#| eval: false
+library(tidyverse)
+library(readxl)
+marechaux <- read_xls("data/raw_data/paracou/marechaux_2015.xls", 2) |> 
+  rename_all(tolower) |> 
+  select(family, binomial, pi_tlp) |> 
+  separate(binomial, c("genus", "species")) |> 
+  gather(trait, value, -family, -genus, -species) |> 
+  mutate(value = as.numeric(value))
+nemetschek <- read_csv("data/raw_data/paracou/nemetschek.csv") |> 
+  rename_all(tolower) |> 
+  rename(family = family.new, binomial = spname.new,
+         lswc = lswc_e.per_corr_mean, rwc = rwc_e.per_corr_mean,
+         pi_tlp = ptlp_mean, d13c = d13c.per_mean, c_n = c.n_mean,
+         stomata_density = stomata_density.mm2_mean,
+         gmin = gmin.slope_mean, pmidday = pmidday.mean_mean,
+         fv_fm = fv.fm_mean, major_vd = major_vd_mean,
+         lwc = lwc_mean, ldmc = ldmc.mg.g_mean, n = n.per_mean,
+         c = c.per_mean, p12_stem = p12_stem.mpa_mean, 
+         p50_stem = p50_stem.mpa_mean, p88_stem = p88_stem.mpa_mean,
+         p12_leaf = p12_leaf.mpa_mean, p50_leaf = p50_leaf.mpa_mean,
+         p88_leaf = p88_leaf.mpa_mean) |> 
+  select(family, binomial, lswc, rwc, pi_tlp, d13c, c_n, stomata_density,
+         gmin, pmidday, fv_fm, major_vd, lwc, ldmc, n, c, p12_stem,
+         p50_stem, p88_stem, p12_leaf, p50_leaf, p88_leaf) |> 
+  separate(binomial, c("genus", "species")) |> 
+  gather(trait, value, -family, -genus, -species)
+vleminckx <- read_xlsx("data/raw_data/paracou/vleminckx_2021.xlsx", 2, skip = 2) |> 
+  filter(Region == "FG") |> 
+  select(Family, Species, Chlorophyll_content:Branchiness) |> 
+  rename_all(tolower) |> 
+  select(-branchiness, -diameter) |> 
+  separate(species, c("genus", "species")) |> 
+  gather(trait, value, -family, -genus, -species) |> 
+  mutate(value = as.numeric(value))
+list(marechaux = marechaux, nemetschek = nemetschek, vleminckx = vleminckx) |> 
+  bind_rows(.id = "origin") |> 
+  mutate(trait = recode(trait, "pi_tlp" = "tlp", "leaf_area" = "la",
+                        "sapwood_wsg" = "wd", "δ13c" = "d13c")) |>
+  write_tsv("data/derived_data/paracou_traits.tsv")
+```
+
+```{r set}
+#| message: false
+#| warning: false
+library(tidyverse)
+traits <- read_tsv("data/derived_data/paracou_traits.tsv")
+```
+
+Based on the three datasets mentioned we have data for 103 to 863 unique species (before taxonomic correction) on 34 traits (but beware a lot come from Vleminckx that is not only in Paracou):
+
+```{r all}
+#| message: false
+traits |> 
+  select(origin, genus, species, trait) |> 
+  unique() |> 
+  group_by(origin, trait) |> 
+  summarise(n = n()) |> 
+  pivot_wider(names_from = origin, values_from = n) |> 
+  left_join(
+    traits |> 
+      select(genus, species, trait) |> 
+      unique() |> 
+      group_by(trait) |> 
+      summarise(unique = n())
+  ) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(trait) |> 
+  knitr::kable()
+```
+
+I think we should ease the analyses by splitting the needs for TROLL that might be a bit smoother and the need for ecophysiology that might be a bit stricter. For TROLL, we have data for 854 unique species for all traits (5) except TLP for which we have 150 species.
+
+```{r troll}
+#| message: false
+traits |> 
+  filter(trait %in% c("sla", "lma", "n", "p", "wsg", "wd", "tlp", "la")) |> 
+  select(origin, genus, species, trait) |> 
+  unique() |> 
+  group_by(origin, trait) |> 
+  summarise(n = n()) |> 
+  pivot_wider(names_from = origin, values_from = n) |> 
+  left_join(
+    traits |> 
+      filter(trait %in% c("sla", "lma", "n", "p", "wsg", "wd", "tlp", "la")) |> 
+      select(genus, species, trait) |> 
+      unique() |> 
+      group_by(trait) |> 
+      summarise(unique = n())
+  ) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(trait) |> 
+  knitr::kable()
+```

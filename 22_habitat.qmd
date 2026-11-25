@@ -1,0 +1,94 @@
+# Habitat {.unnumbered}
+
+```{r compute}
+#| eval: false
+library(tidyverse)
+library(sf)
+library(terra)
+paracou <- read_tsv("data/raw_data/paracou/paracou.tsv") %>% 
+  filter(Forest == "Paracou") %>% 
+  filter(as.numeric(Plot) %in% 1:16) %>% 
+  group_by(Plot) %>% 
+  filter(CensusYear == max(CensusYear)) %>% 
+  select(Plot, Family, Genus, Species, idTree, Xutm, Yutm) %>% 
+  rename(plot = Plot, family = Family, genus = Genus, species = Species,
+         id = idTree, x = Xutm, y = Yutm) %>%  
+  filter(!is.na(x), !is.na(y), species != "Indet.")
+xy <- paracou %>% 
+  st_as_sf(coords = c("x", "y"), crs = 32622)
+hand <- rast("data/raw_data/paracou/RelativeElevation_1m.tif")
+crs(hand) <- crs(xy)
+paracou$hand <- extract(hand, xy)$RelativeElevation_1m
+paracou_dat <- paracou |> 
+  ungroup() |> 
+  mutate(binomial = paste(genus, species)) |> 
+  select(binomial, hand) |> 
+  mutate(binomial = as_factor(binomial))
+all_reg <- lapply(unique(paracou_dat$binomial),
+       function(sp)
+         glm((binomial == sp) ~ log(hand+1), 
+             paracou_dat, family = binomial()) |> 
+  broom::tidy()) |> 
+  bind_rows(.id = "binomial")
+all_reg <- all_reg |> 
+  filter(term != ("(Intercept)")) |> 
+  mutate(binomial = unique(paracou_dat$binomial)) |> 
+  select(-term) |> 
+  mutate(habitat = ifelse(p.value > 0.05 & abs(estimate) < 0.1,
+                          "generalist", "undet")) |> 
+  mutate(habitat = ifelse(p.value <= 0.05 & estimate > 0, "plateau", habitat)) |> 
+  mutate(habitat = ifelse(p.value <= 0.05 & estimate < 0, "bottomland", habitat))
+write_tsv(all_reg, "data/derived_data/paracou_habitat.tsv")
+```
+
+We did simple binomial generalized linear model (GLM) for each species independently considering all other species presences as absence with a log link function and the logarithm of the height above nearest drainage \[log(HAND+1)\] as the sole descriptor. We then classified significant estimate as plateau specialists for positive estimates and bottomland specialists for negative estimates. For the non significant relationships we classified the one with an estimate close to zero (+-0.1) as generalists, and the rest as undetermined.
+
+```{r set}
+#| message: false
+#| warning: false
+library(tidyverse)
+habitat <- read_tsv("data/derived_data/paracou_habitat.tsv")
+```
+
+The majority was classified as undetermined (maybe we were too strict) but we have a hundreds of specialists of each types and 63 generalists.
+
+> **This call for a manual check by experts and botanists (a few known species by S. schmitt worked).**
+
+```{r habitats}
+habitat |> 
+  group_by(habitat) |> 
+  summarise(n = n()) |> 
+  knitr::kable(caption = "Number of species per habitat specialisation")
+```
+
+```{r}
+habitat |> 
+  ggplot(aes(habitat, estimate, fill = habitat)) +
+  geom_violin() +
+  theme_bw() +
+  xlab("") + ylab("HAND effect") + scale_fill_discrete(guide = "none")
+```
+
+```{r generalists}
+habitat |> 
+  filter(habitat == "generalist") |> 
+  arrange(abs(estimate)) |> 
+  head() |> 
+  knitr::kable(caption = "Top generalist species (estimates closest to 0).")
+```
+
+```{r plateau}
+habitat |> 
+  filter(habitat == "plateau") |> 
+  arrange(desc(abs(estimate))) |> 
+  head() |> 
+  knitr::kable(caption = "Top plateau species (highest estimates).")
+```
+
+```{r bottomland}
+habitat |> 
+  filter(habitat == "bottomland") |> 
+  arrange(desc(abs(estimate))) |> 
+  head() |> 
+  knitr::kable(caption = "Top plateabottomlandu species (lowest estimates).")
+```

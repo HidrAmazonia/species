@@ -1,0 +1,229 @@
+# Traits {.unnumbered}
+
+In this page, we have a look to existing trait data for common species between sites for both all traits and TROLL traits looking specifically at :
+
+- **global**:all data
+- across **abundances**
+- across **habitats**
+- across **both** abundances and habitats
+
+```{r set}
+#| message: false
+#| warning: false
+library(tidyverse)
+traits <- read_tsv("data/derived_data/paracou_traits.tsv") |> 
+  mutate(scientific = paste(genus, species)) |> 
+  left_join(read_tsv("data/derived_data/cor_tab.tsv")) |> 
+  select(origin, family_cleaned, genus_cleaned, species_cleaned, trait, value) |> 
+  filter(!is.na(species_cleaned)) |> 
+  rename_all(~ gsub("_cleaned", "", .)) |> 
+  mutate(scientific = paste(genus, species)) |> 
+  group_by(origin, family, genus, species, scientific, trait) |> 
+  summarise(value = mean(value, na.rm = TRUE))
+data <- read_tsv("data/derived_data/potential_species.tsv") |> 
+  left_join(traits) |> 
+  na.omit()|> 
+  mutate(habita_mean = ifelse(habitat_Paracou == habitat_Ducke,
+                              habitat_Paracou, "Disagreement"))
+```
+
+## Global
+
+Based on the three datasets mentioned we have data for 10 to 179 unique species (before taxonomic correction) on 34 traits (but beware a lot come from Vleminckx that is not only in Paracou):
+
+```{r all}
+#| message: false
+data |> 
+  select(origin, genus, species, trait) |> 
+  unique() |> 
+  group_by(origin, trait) |> 
+  summarise(n = n()) |> 
+  pivot_wider(names_from = origin, values_from = n) |> 
+  left_join(
+    data |> 
+      select(genus, species, trait) |> 
+      unique() |> 
+      group_by(trait) |> 
+      summarise(unique = n())
+  ) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(trait) |> 
+  knitr::kable()
+```
+
+For TROLL, we have data for 179 unique species for all traits (5) except TLP for which we have 65 species.
+
+```{r troll}
+#| message: false
+data |> 
+  filter(trait %in% c("sla", "lma", "n", "p", "wsg", "wd", "tlp", "la")) |> 
+  select(origin, genus, species, trait) |> 
+  unique() |> 
+  group_by(origin, trait) |> 
+  summarise(n = n()) |> 
+  pivot_wider(names_from = origin, values_from = n) |> 
+  left_join(
+    data |> 
+      filter(trait %in% c("sla", "lma", "n", "p", "wsg", "wd", "tlp", "la")) |> 
+      select(genus, species, trait) |> 
+      unique() |> 
+      group_by(trait) |> 
+      summarise(unique = n())
+  ) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(trait) |> 
+  knitr::kable()
+```
+
+## Abundance
+
+Focusing on species with agreement for abundance:
+
+```{r all_abund}
+#| message: false
+data |> 
+  filter(abundance_class_mean != "Disagreement") |> 
+  select(abundance_class_mean, trait, genus, species) |> 
+  unique() |> 
+  group_by(abundance_class_mean, trait) |> 
+  summarise(n = n()) |> 
+  ungroup() |> 
+  pivot_wider(names_from = abundance_class_mean, values_from = n) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(trait) |> 
+  knitr::kable()
+```
+
+```{r troll_abund}
+#| message: false
+data |> 
+  filter(trait %in% c("sla", "lma", "n", "p", "wsg", "wd", "tlp", "la")) |> 
+  filter(abundance_class_mean != "Disagreement") |> 
+  select(abundance_class_mean, trait, genus, species) |> 
+  unique() |> 
+  group_by(abundance_class_mean, trait) |> 
+  summarise(n = n()) |> 
+  ungroup() |> 
+  pivot_wider(names_from = abundance_class_mean, values_from = n) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(trait) |> 
+  knitr::kable()
+```
+
+## Habitat
+
+Focusing on species with agreement for habitat:
+
+```{r all_habitat}
+#| message: false
+data |> 
+  filter(habita_mean != "Disagreement") |> 
+  select(habita_mean, trait, genus, species) |> 
+  unique() |> 
+  group_by(habita_mean, trait) |> 
+  summarise(n = n()) |> 
+  ungroup() |> 
+  pivot_wider(names_from = habita_mean, values_from = n) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(trait) |> 
+  knitr::kable()
+```
+
+```{r troll_habitat}
+#| message: false
+data |> 
+  filter(habita_mean != "Disagreement") |> 
+  filter(trait %in% c("sla", "lma", "n", "p", "wsg", "wd", "tlp", "la")) |> 
+  select(habita_mean, trait, genus, species) |> 
+  unique() |> 
+  group_by(habita_mean, trait) |> 
+  summarise(n = n()) |> 
+  ungroup() |> 
+  pivot_wider(names_from = habita_mean, values_from = n) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(trait) |> 
+  knitr::kable()
+```
+
+## Both
+
+Focusing on species with agreement for abundance and habitat:
+
+```{r all_both}
+#| message: false
+data |> 
+  filter(abundance_class_mean != "Disagreement", habita_mean != "Disagreement") |> 
+  mutate(class = paste(habita_mean, abundance_class_mean)) |> 
+  select(class, trait, genus, species) |> 
+  unique() |> 
+  group_by(class, trait) |> 
+  summarise(n = n()) |> 
+  ungroup() |> 
+  pivot_wider(names_from = class, values_from = n) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(trait) |> 
+  knitr::kable()
+```
+
+```{r all_troll}
+#| message: false
+data |> 
+  filter(trait %in% c("sla", "lma", "n", "p", "wsg", "wd", "tlp", "la")) |> 
+  filter(abundance_class_mean != "Disagreement", habita_mean != "Disagreement") |> 
+  mutate(class = paste(habita_mean, abundance_class_mean)) |> 
+  select(class, trait, genus, species) |> 
+  unique() |> 
+  group_by(class, trait) |> 
+  summarise(n = n()) |> 
+  ungroup() |> 
+  pivot_wider(names_from = class, values_from = n) |> 
+  mutate_all(~ ifelse(is.na(.), 0, .)) |> 
+  arrange(trait) |> 
+  knitr::kable()
+```
+
+## Ordination
+
+```{r corr}
+#| warning: false
+cor_data <- data |> 
+  select(abundance_Ducke, abundance_Paracou, hand_Ducke, hand_Paracou,
+         abundance_class_mean, habita_mean, trait, value) |> 
+  pivot_wider(names_from = trait, values_from = value) |> 
+  unnest()
+cor_data |> 
+  select(-abundance_class_mean, -habita_mean) |> 
+  cor(use = "pairwise.complete.obs") |> 
+  corrplot::corrplot()
+```
+
+```{r pca}
+#| warning: false
+library(ggfortify)
+pca_data <- data |> 
+  group_by(trait) |> 
+  filter(n() > 50) |> 
+  select(abundance_Ducke, abundance_Paracou, hand_Ducke, hand_Paracou,
+         abundance_class_mean, habita_mean, trait, value) |> 
+  pivot_wider(names_from = trait, values_from = value) |> 
+  unnest() |> 
+  select(-abundance_Ducke, -abundance_Paracou, 
+         -hand_Ducke, -hand_Paracou,
+         -abundance_class_mean) |> 
+  na.omit()
+autoplot(princomp(select(pca_data, -habita_mean), 
+                  cor = TRUE), 
+         data = pca_data, alpha = 1, col = "habita_mean",
+         loadings.label.size = 6,
+         loadings.label.colour = 'red', loadings.label.vjust = 1.1,
+         loadings.label.repel   = TRUE,
+         loadings = T, loadings.label = T, loadings.colour = 'red') +
+  coord_equal() +
+  geom_hline(aes(yintercept = 0), col = 'black', linetype = "dotted") +
+  geom_vline(aes(xintercept = 0), col = 'black', linetype = "dotted") +
+  theme_bw()
+```
+
+## Conclusion
+
+> We need to conclude on abundance and habitat for which to sample and make a selection (with a dedicated page after discussion?).

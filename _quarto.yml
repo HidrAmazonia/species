@@ -3,15 +3,28 @@ project:
   output-dir: docs
 
 book:
-  title: "WTD"
+  title: "Species"
   author: "Sylvain Schmitt"
   date: last-modified
   chapters:
     - index.qmd
-    - 11_Ducke.qmd
-    - 12_Paracou.qmd
-    - 13_Species.qmd
-    - 14_Comparisons.qmd
+    - part: 10_ducke.qmd
+      chapters:
+      - 11_inventory.qmd
+      - 12_abundance.qmd
+      - 13_habitat.qmd
+    - part: 20_paracou.qmd
+      chapters:
+      - 21_abundance.qmd
+      - 22_habitat.qmd
+      - 23_traits.qmd
+    - part: 30_junction.qmd
+      chapters:
+      - 31_species.qmd
+      - 32_abundance.qmd
+      - 33_habitat.qmd
+      - 34_common.qmd
+      - 35_traits.qmd
   appendices:
     - 91_literature.qmd
     - 99_references.qmd
@@ -23,5 +36,6 @@ format:
     theme: cosmo
     code-fold: true
     number-depth: -1
+    cache: true
 
 editor: visual

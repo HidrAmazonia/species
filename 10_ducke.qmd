@@ -1,0 +1,7 @@
+# Ducke {.unnumbered}
+
+Following pages are made for all analyses for Ducke pre junction with Paracou. Right now the include:
+
+- **inventory**: inventory data preparation and exploration
+
+- **abundance**: species abundance computation

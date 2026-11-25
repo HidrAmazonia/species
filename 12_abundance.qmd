@@ -1,0 +1,72 @@
+# Abundance {.unnumbered}
+
+We then computed species mean abundance. For that we focused on trees \>10cm in side 0 and 1 to ease comparison with Paracou. As this represent half an hectare per year and plot, we decided it was too small to get a good representation of species abundance per hectare. We thus used the mean abundance per year across the 72\*.5=36ha and computed at the same time species weight mean HAND per year weighting plot HAND per species abundance in each plot.
+
+```{r abundance}
+#| eval: false
+library(tidyverse)
+inventory <- read_tsv("data/derived_data/ducke.tsv") |> 
+  filter(alive == 1)
+abundance <- inventory |> 
+  filter(diameter >= 10*10, subplot_size %in% c(0,1)) |> 
+  group_by(year, plot, hand, family, genus, species) |> 
+  summarise(n = n()) |> 
+  group_by(year) |> 
+  mutate(n_plot = length(unique(plot))) |> 
+  group_by(year, family, genus, species, n_plot) |> 
+  summarise(hand = weighted.mean(hand, n, na.rm = TRUE), n = sum(n)) |> 
+  mutate(surface = n_plot*0.5) |> 
+  mutate(abundance = n/surface)
+write_tsv(abundance, "data/derived_data/ducke_abundance.tsv")
+abundance |> 
+  select(species, hand, abundance) |> 
+  group_by(species) |> 
+  na.omit() |> 
+  summarise(hand = median(hand),
+            sd_abundance = sd(abundance), abundance = median(abundance)) |> 
+  separate(species, c("genus", "species")) |> 
+  write_tsv("data/derived_data/ducke_sum.tsv")
+```
+
+```{r set}
+#| message: false
+#| warning: false
+library(tidyverse)
+abundance <- read_tsv("data/derived_data/ducke_abundance.tsv")
+```
+
+We thus observed a wide variation of abundance across species and HAND from less than 0.1 to more than 10 trees per ha.
+
+```{r abundance_fig}
+#| message: false
+#| warning: false
+abundance |> 
+  group_by(species, hand) |> 
+  summarise(l = quantile(abundance, .05),
+            m  = quantile(abundance, .5),
+            h  = quantile(abundance, .95)) |> 
+  ggplot(aes(hand, m)) +
+  geom_point() +
+  geom_segment(aes(y = l, yend = h)) +
+  theme_bw() +
+  xlab("Mean HAND [m]") +
+  ylab("Mean Abundance [N/ha]") +
+  scale_y_log10()
+```
+
+And the variation among years was acceptable with a standard deviation around 0.1 trees per ha even is some were closer to 1.
+
+```{r sd}
+#| message: false
+#| warning: false
+abundance |> 
+  group_by(species) |> 
+  summarise(sd = sd(abundance)) |> 
+  ggplot(aes(sd)) +
+  geom_histogram() +
+  theme_bw() +
+  scale_x_log10() +
+  xlab("SD of abundance across years [N/ha]")
+```
+
+We will thus work with the median of the species abundance across years for the following analyses.

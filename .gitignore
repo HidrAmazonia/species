@@ -7,4 +7,7 @@
 .snakemake
 report.html
 .RDataTmp
+*_files/
+*_cache/
 
+**/*.quarto_ipynb

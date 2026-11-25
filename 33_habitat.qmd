@@ -1,0 +1,105 @@
+# Habitat {.unnumbered}
+
+In this page, we have a look to habitat across sites for shared species.
+
+```{r set}
+#| message: false
+#| warning: false
+library(tidyverse)
+ducke <- read_tsv("data/derived_data/ducke_sum.tsv") |> 
+  left_join(read_tsv("data/derived_data/ducke_habitat.tsv") |> 
+              select(species, habitat) |> 
+              separate(species, c("genus", "species"))) |> 
+  mutate(scientific = paste(genus, species)) %>% 
+  left_join(read_tsv("data/derived_data/cor_tab.tsv")) %>% 
+  select(family_cleaned, genus_cleaned, species_cleaned, hand, abundance, habitat) %>% 
+  filter(!is.na(species_cleaned)) %>% 
+   rename_all(~ gsub("_cleaned", "", .)) %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  unique()
+paracou <- read_tsv("data/derived_data/paracou_sum.tsv") %>% 
+  left_join(read_tsv("data/derived_data/paracou_habitat.tsv") |> 
+              select(binomial, habitat) |> 
+              separate(binomial, c("genus", "species"))) |> 
+  mutate(scientific = paste(genus, species)) %>% 
+  left_join(read_tsv("data/derived_data/cor_tab.tsv")) %>% 
+  select(family_cleaned, genus_cleaned, species_cleaned, hand, abundance, habitat) %>% 
+  filter(!is.na(species_cleaned)) %>% 
+   rename_all(~ gsub("_cleaned", "", .)) %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  unique()
+data <- list(Ducke = ducke, Paracou = paracou) %>% 
+  bind_rows(.id = "site") %>% 
+  select(-scientific) %>% 
+  gather(variable, value, -site, -family, -genus, -species) %>% 
+  mutate(variable = paste0(variable, "_", site)) %>% 
+  select(-site) %>% 
+  group_by(variable, family, genus, species) %>% 
+  summarise_all(~ ifelse(is.numeric(.), mean(.), paste0(unique(.)))) %>% 
+  pivot_wider(names_from = variable, values_from = value) %>% 
+  mutate(across(all_of(c("abundance_Ducke", "abundance_Paracou",
+                  "hand_Ducke", "hand_Paracou")), as.numeric)) |> 
+  rowwise() %>% 
+  mutate(hand_mean = mean(c(hand_Paracou, hand_Ducke), na.rm = TRUE)) %>% 
+  mutate(abundance_mean = mean(c(abundance_Paracou, abundance_Ducke), na.rm = TRUE)) %>% 
+  arrange(desc(abundance_mean)) |> 
+  mutate(habita_mean = ifelse(habitat_Paracou == habitat_Ducke,
+                              habitat_Paracou, "Disagreement"))
+```
+
+Mean HAND does not seem correlated across sites, but this probably a too quick and dirty measure of habitat.
+
+```{r hand}
+#| message: false
+#| warning: false
+#| fig-cap: HAND (m) comparisons for the common species between Ducke and Paracou.
+t <- bind_rows(
+head(na.omit(data)),
+tail(na.omit(data))
+)
+data %>% 
+  mutate(label = ifelse((genus %in% t$genus && species %in% t$species),
+                        paste0(str_sub(genus, 1, 1), ". ", species), "")) %>% 
+  ggplot(aes(hand_Paracou, hand_Ducke)) +
+  geom_point(aes(col = habita_mean)) +
+  ggrepel::geom_text_repel(aes(label = label)) +
+  theme_bw() +
+  ggpubr::stat_cor() +
+  xlab("Paracou Mean HAND [m]") +
+  ylab("Ducke Mean HAND [m]")
+```
+
+```{r shared}
+#| message: false
+data |> 
+  ungroup() |> 
+  na.omit() |> 
+  group_by(habitat_Paracou, habitat_Ducke) |> 
+  summarise(n = n()) |> 
+  pivot_wider(names_from = habitat_Ducke, values_from = n) |> 
+  knitr::kable()
+```
+
+```{r plateau}
+data %>% 
+  na.omit() %>% 
+  filter(habitat_Paracou == "plateau", habitat_Ducke == "plateau") %>% 
+  head() %>% 
+  knitr::kable(caption = "Common species between Paracou and Ducke plateau specialists.")
+```
+
+```{r bottomland}
+data %>% 
+  na.omit() %>% 
+  filter(habitat_Paracou == "bottomland", habitat_Ducke == "bottomland") %>% 
+  head() %>% 
+  knitr::kable(caption = "Common species between Paracou and Ducke bottomland specialists.")
+```
+
+```{r generalist}
+data %>% 
+  na.omit() %>% 
+  filter(habitat_Paracou == "generalist", habitat_Ducke == "generalist") %>% 
+  head() %>% 
+  knitr::kable(caption = "Common species between Paracou and Ducke generalist.")
+```

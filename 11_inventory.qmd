@@ -1,0 +1,152 @@
+# Inventory {.unnumbered}
+
+Inventory data preparation for Ducke based on the RAINFOR formatted dataset. A new dataset is to come with updated taxonomy. The purpose here is to develop the code.
+
+```{r inventory}
+#| eval: false
+library(tidyverse)
+env <- readxl::read_xls("data/raw_data/ducke/plotsducke_ambientes_completo2.xls", 2) |> 
+  rename(plot = parcela, hand = hand30, sand = Areia) |>
+  select(plot, altitude, hand, sand)
+inventory <- read_csv("data/raw_data/ducke/Ducke full plot recensus data.csv") |> 
+  rename_all(tolower) |> 
+  select(treeid, `plot name`, `sub plot t1`, `sub plot t2`, x, y,
+         family, genus, species, d4, f1, f2, `census date`) |> 
+  mutate(`sub plot t2` = toupper(`sub plot t2`)) |> 
+  mutate(subplot_size = `sub plot t1`,
+         subplot_side = `sub plot t2`) |> 
+  mutate(year = round(`census date`)) |> 
+  separate(`plot name`, c("plot"), sep = ";") |> 
+  mutate(plot = gsub("Plot ", "", plot)) |> 
+  rename(id = treeid, diameter = d4, dead = f1, alive = f2) |> 
+  select(year, plot, subplot_size, subplot_side,
+         id, x, y, family, genus, species, diameter, alive, dead) |> 
+  mutate(alive = ifelse(alive == 1, 1, 0)) |> 
+  mutate(dead = ifelse(dead == 0, 1, 0)) |> 
+  filter(subplot_size != 3, !is.na(subplot_size)) |> 
+  filter(y < 21, y > -21, x < 450) |> 
+  mutate(y = ifelse(subplot_side == "E", -y, y)) |> 
+  mutate(plot = ifelse(plot == "LO1T0", "LO1T0000", plot)) |>
+  left_join(env)
+write_tsv(inventory, "data/derived_data/ducke.tsv")
+```
+
+```{r set}
+#| message: false
+#| warning: false
+library(tidyverse)
+inventory <- read_tsv("data/derived_data/ducke.tsv") |> 
+  filter(alive == 1)
+```
+
+Informations are (see table below):
+
+- **year**: census year (2001-2026)
+- **plot**: plot name according to INPA team (different from RAINFOR)
+- **subplot_size**: tree size inventoried
+  - 0 - from 0 to 2m, trees\>1cm
+  - 1 - from 2 to 10m (+8m), trees \>10cm
+  - 2 - from 10 to 20m (+10m), trees \>30cm
+  - 3 and NA have been removed
+- **suplot_side**:
+  - D - right
+  - E - left (y have been set to negative)
+- **id**: unique tree id (from RAINFOR)
+- **x**: x coordinate along the corridor, total is 250m but because some plots are cut and added elsewhere it can be less or more.
+- **y**: y coordinate perpendicular to the corridor with left side set to negative. Total is 21-m on each side if we include the corridor.
+- **family**: tree family
+- **genus**: tree genus
+- **species**: tree species
+- **diameter**: tree diameter in mm
+- **alive**: if tree is a alive (1)
+- **dead**: if tree is dead (1)
+- **altitude**: plot altitude in m
+- **hand**: plot height above the nearest drainage (50m)
+- **sand**: plot sand percentage
+
+```{r head_tab}
+inventory |> 
+  head() |> 
+  knitr::kable()
+```
+
+The 72 plots have 3 to 10 inventories between 2001 and 2026 with 72 plots before 2010 and 22 plots after:
+
+```{r year}
+#| fig-height: 6
+#| fig-cap: "Inventoried years."
+inventory |> 
+  select(year, plot) |> 
+  unique() |> 
+  ggplot(aes(year, plot)) +
+  geom_point() +
+  theme_bw() +
+  xlab("") + ylab("")
+```
+
+Trees can be mapped using x-y coordinates and side with x the position along the corridor of 250m than can be moved for several reasons resulting in longer x (e.g. L03T3500 in 2026 below). Some plots have wrong coordinates because the x correspond to a segment of measure per 10m and not the exact position (e.g. L08T500). This is unimportant now but could be useful in the future for spatialisation.
+
+```{r map26}
+#| warning: false
+#| fig-cap: "Trees map in 2026. Color represent the subplot size class."
+inventory |> 
+  filter(year == 2024) |> 
+  ggplot(aes(x, y, col = as.character(subplot_size))) +
+  geom_point() +
+  facet_wrap(~ plot) +
+  xlab("") + ylab("") +
+  theme_bw() +
+  scale_color_discrete(guide = "none")
+```
+
+But once accounted for we can have an acceptable spatialization (see below L03T2500 in 2026) not accounting for the moment for the fast that the corridor is not exactly linear.
+
+```{r map26plot}
+#| fig-cap: "Trees map in 2026 for LO3T2500. Color repsent species. Point size diameter."
+inventory |> 
+  filter(year == 2026, plot == "LO3T2500") |> 
+  ggplot(aes(x, y, size = diameter, col = species)) +
+  geom_point() +
+  facet_wrap(~ plot) +
+  xlab("") + ylab("") +
+  theme_bw() +
+  scale_color_discrete(guide = "none") +
+  scale_size_continuous("Diameter [mm]")
+```
+
+Based on that we can have a quick view on diameter trajectories and growth for instance in LO3T2500 for most abundant genera (see below). Most trajectories seems fine, even if some show a negative drop in diameter that would need investigation for growth modelling.
+
+```{r growth}
+#| fig-cap: "Diameter trajectories in LO3T2500 for most abundant genera."
+inventory |> 
+  filter(plot == "LO3T2500") |> 
+  filter(genus != "Indet") |> 
+  group_by(genus) |> 
+  filter(n() > 100) |> 
+  ggplot(aes(year, diameter, group = id)) +
+  geom_line(alpha = .2) +
+  theme_bw() +
+  facet_wrap(~ genus) +
+  xlab("") + ylab("Diameter [mm]")
+```
+
+And this could finally be related to the environmental values at the plot level (beware not tree and plot might have variation inside), for instance here with a quick computation of *Eschweilera* relative growth rate (RGR) against height above the nearest drainage (HAND). But we do not specifically expect a response as microtopography with TWI did not affect tree Gmax in Paracou (Schmitt et al., 2023).
+
+```{r growth_hand}
+#| message: false
+#| warning: false
+#| fig-cap: "Relative growth rate (RGR) in function of Hieght ABove Nearest Drainage (HAND) for Eschweilera."
+inventory |> 
+  filter(genus == "Eschweilera") |> 
+  group_by(id) |> 
+  arrange(year) |> 
+  mutate(rgr = (diameter-lag(diameter)) / diameter) |> 
+  na.omit() |> 
+  ggplot(aes(hand, rgr)) +
+  geom_point() +
+  theme_bw() +
+  facet_wrap(~ genus) +
+  xlab("HAND [m]") + ylab("RGR [mm/mm]") +
+  ggpubr::stat_cor() +
+  geom_smooth(method = "lm")
+```

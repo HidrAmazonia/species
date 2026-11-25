@@ -1,0 +1,81 @@
+# Habitat {.unnumbered}
+
+```{r compute}
+#| eval: false
+library(tidyverse)
+ducke <- read_tsv("data/derived_data/ducke.tsv") |> 
+  group_by(plot, species, hand) |> 
+  summarise(n = n()) |> 
+  pivot_wider(names_from = species, values_from = n) |> 
+  gather(species, n, -plot, -hand) |> 
+  mutate(n = ifelse(is.na(n), 0, n))
+all_reg <- lapply(unique(ducke$species),
+                  function(sp)
+                    glm(n ~ log(hand+1), family = poisson(),
+                        data = filter(ducke, species == sp)) |> 
+                    broom::tidy() |> 
+                    filter(term != "(Intercept)")) |> 
+  bind_rows() |> 
+  mutate(species = unique(ducke$species))
+all_reg_sum <- all_reg |> 
+  select(-term) |> 
+  mutate(habitat = ifelse(p.value > 0.05 & abs(estimate) < 0.1,
+                          "generalist", "undet")) |> 
+  mutate(habitat = ifelse(p.value <= 0.05 & estimate > 0, "plateau", habitat)) |> 
+  mutate(habitat = ifelse(p.value <= 0.05 & estimate < 0, "bottomland", habitat)) |> 
+  mutate(habitat = ifelse(p.value == 0 | p.value == 1, "undet", habitat))
+write_tsv(all_reg_sum, "data/derived_data/ducke_habitat.tsv")
+```
+
+We did a Poisson generalized linear model (GLM) for each species independently considering number of trees per plot with the logarithm of the height above nearest drainage \[log(HAND+1)\] as the sole descriptor. We then classified significant estimate as plateau specialists for positive estimates and bottomland specialists for negative estimates. For the non significant relationships we classified the one with an estimate close to zero (+-0.1) as generalists, and the rest as undetermined. Some GLM had difficulties to converge, we thus further classified 0 and 1 p.values as undetermined for security.
+
+```{r set}
+#| message: false
+#| warning: false
+library(tidyverse)
+habitat <- read_tsv("data/derived_data/ducke_habitat.tsv")
+```
+
+The majority was classified as undetermined (conservative choice) but we have a hundreds of specialists of each types and 153 generalists.
+
+> **This call for a manual check by experts and botanists.**
+
+```{r habitats}
+habitat |> 
+  group_by(habitat) |> 
+  summarise(n = n()) |> 
+  knitr::kable(caption = "Number of species per habitat specialisation")
+```
+
+```{r}
+habitat |> 
+  ggplot(aes(habitat, estimate, fill = habitat)) +
+  geom_violin() +
+  theme_bw() +
+  xlab("") + ylab("HAND effect") + scale_fill_discrete(guide = "none") +
+  ylim(-1, 1)
+```
+
+```{r generalists}
+habitat |> 
+  filter(habitat == "generalist") |> 
+  arrange(abs(estimate)) |> 
+  head() |> 
+  knitr::kable(caption = "Top generalist species (estimates closest to 0).")
+```
+
+```{r plateau}
+habitat |> 
+  filter(habitat == "plateau") |> 
+  arrange(desc(abs(estimate))) |> 
+  head() |> 
+  knitr::kable(caption = "Top plateau species (highest estimates).")
+```
+
+```{r bottomland}
+habitat |> 
+  filter(habitat == "bottomland") |> 
+  arrange(desc(abs(estimate))) |> 
+  head() |> 
+  knitr::kable(caption = "Top plateabottomlandu species (lowest estimates).")
+```

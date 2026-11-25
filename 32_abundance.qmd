@@ -1,0 +1,102 @@
+# Abundance {.unnumbered}
+
+In this page, we have a look to abundances across sites for shared species. We decided arbitrarily to define abundant species as species with more or equal to 1 tree per hectare.
+
+```{r set}
+#| message: false
+#| warning: false
+library(tidyverse)
+ducke <- read_tsv("data/derived_data/ducke_sum.tsv") %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  left_join(read_tsv("data/derived_data/cor_tab.tsv")) %>% 
+  select(family_cleaned, genus_cleaned, species_cleaned, hand, abundance) %>% 
+  filter(!is.na(species_cleaned)) %>% 
+   rename_all(~ gsub("_cleaned", "", .)) %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  unique()
+paracou <- read_tsv("data/derived_data/paracou_sum.tsv") %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  left_join(read_tsv("data/derived_data/cor_tab.tsv")) %>% 
+  select(family_cleaned, genus_cleaned, species_cleaned, hand, abundance) %>% 
+  filter(!is.na(species_cleaned)) %>% 
+   rename_all(~ gsub("_cleaned", "", .)) %>% 
+  mutate(scientific = paste(genus, species)) %>% 
+  unique()
+data <- list(Ducke = ducke, Paracou = paracou) %>% 
+  bind_rows(.id = "site") %>% 
+  select(-scientific) %>% 
+  gather(variable, value, -site, -family, -genus, -species) %>% 
+  mutate(variable = paste0(variable, "_", site)) %>% 
+  select(-site) %>% 
+  group_by(variable, family, genus, species) %>% 
+  summarise_all(mean) %>% 
+  pivot_wider(names_from = variable, values_from = value) %>% 
+  rowwise() %>% 
+  mutate(hand_mean = mean(c(hand_Paracou, hand_Ducke), na.rm = TRUE)) %>% 
+  mutate(abundance_mean = mean(c(abundance_Paracou, abundance_Ducke), na.rm = TRUE)) %>% 
+  arrange(desc(abundance_mean))
+data <- data |> 
+  mutate(abundance_class_Paracou = ifelse(abundance_Paracou < 1, 
+                                          "Rare", "Abundant"),
+         abundance_class_Ducke = ifelse(abundance_Ducke < 1,
+                                        "Rare", "Abundant")) |> 
+  mutate(abundance_class_mean = ifelse(abundance_class_Paracou == abundance_class_Ducke,
+                                       abundance_class_Paracou, "Disagreement"))
+```
+
+Abundances are weakly correlated across sites (R=0.19, R2=3%).
+
+```{r abund}
+#| message: false
+#| warning: false
+#| fig-cap: Abundances (N/ha) comparisons for the common species between Ducke and Paracou.
+t <- bind_rows(
+head(na.omit(data)),
+tail(na.omit(data))
+)
+data %>% 
+  mutate(label = ifelse((genus %in% t$genus && species %in% t$species),
+                        paste0(str_sub(genus, 1, 1), ". ", species), "")) %>% 
+  ggplot(aes(abundance_Paracou, abundance_Ducke)) +
+  geom_abline() +
+  geom_point(aes(col = abundance_class_mean)) +
+  ggrepel::geom_text_repel(aes(label = label)) +
+  theme_bw() +
+  scale_x_log10() +
+  scale_y_log10() +
+  ggpubr::stat_cor() +
+  xlab("Paracou Mean Abundance [N/ha]") +
+  ylab("Ducke Mean Abundance [N/ha]") +
+  geom_vline(xintercept = 1, linetype = "dashed") + 
+  geom_hline(yintercept = 1, linetype = "dashed")
+```
+
+```{r shared}
+#| message: false
+data |> 
+  ungroup() |> 
+  na.omit() |> 
+  group_by(abundance_class_Paracou, abundance_class_Ducke) |> 
+  summarise(n = n()) |> 
+  pivot_wider(names_from = abundance_class_Ducke, values_from = n) |> 
+  knitr::kable()
+```
+
+```{r abundant}
+data %>% 
+  na.omit() %>% 
+  filter(abundance_class_Paracou == "Abundant",
+         abundance_class_Ducke == "Abundant") %>% 
+  head() %>% 
+  knitr::kable(caption = "Common species between Paracou and Ducke abundant")
+```
+
+```{r rare}
+data %>% 
+  na.omit() %>% 
+  filter(abundance_class_Paracou == "Rare",
+         abundance_class_Ducke == "Rare") %>% 
+  arrange(abundance_mean) |> 
+  head() %>% 
+  knitr::kable(caption = "Common species between Paracou and Ducke rare")
+```

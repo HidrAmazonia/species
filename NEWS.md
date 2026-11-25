@@ -1,2 +1,3 @@
--   wtd 0.1.0.9002: first res
--   wtd 0.1.0.9001: init
+- species 0.1.0.9003: a lot (Ducke's work on D1&2)
+- species 0.1.0.9002: first res
+- species 0.1.0.9001: init
