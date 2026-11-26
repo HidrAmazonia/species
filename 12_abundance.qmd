@@ -1,6 +1,6 @@
 # Abundance {.unnumbered}
 
-We then computed species mean abundance. For that we focused on trees \>10cm in side 0 and 1 to ease comparison with Paracou. As this represent half an hectare per year and plot, we decided it was too small to get a good representation of species abundance per hectare. We thus used the mean abundance per year across the 72\*.5=36ha and computed at the same time species weight mean HAND per year weighting plot HAND per species abundance in each plot.
+We then computed species mean abundance. For that we focused on trees \>10cm in side 0 and 1 to ease comparison with Paracou. As this represent half an hectare per year and plot, we decided it was too small to get a good representation of species abundance per hectare. We thus used the mean abundance per year across the $72\times0.5=36ha$ and computed at the same time species weight mean HAND per year weighting plot HAND per species abundance in each plot.
 
 ```{r abundance}
 #| eval: false
@@ -70,3 +70,5 @@ abundance |>
 ```
 
 We will thus work with the median of the species abundance across years for the following analyses.
+
+> A single abundance across plots and years could also be computed.

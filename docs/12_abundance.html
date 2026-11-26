@@ -111,6 +111,35 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   }
 }</script>
 
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
 
 </head>
 
@@ -306,7 +335,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<p>We then computed species mean abundance. For that we focused on trees &gt;10cm in side 0 and 1 to ease comparison with Paracou. As this represent half an hectare per year and plot, we decided it was too small to get a good representation of species abundance per hectare. We thus used the mean abundance per year across the 72*.5=36ha and computed at the same time species weight mean HAND per year weighting plot HAND per species abundance in each plot.</p>
+<p>We then computed species mean abundance. For that we focused on trees &gt;10cm in side 0 and 1 to ease comparison with Paracou. As this represent half an hectare per year and plot, we decided it was too small to get a good representation of species abundance per hectare. We thus used the mean abundance per year across the <span class="math inline">\(72\times0.5=36ha\)</span> and computed at the same time species weight mean HAND per year weighting plot HAND per species abundance in each plot.</p>
 <div class="cell">
 <details class="code-fold">
 <summary>Code</summary>
@@ -388,6 +417,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 <p>We will thus work with the median of the species abundance across years for the following analyses.</p>
+<blockquote class="blockquote">
+<p>A single abundance across plots and years could also be computed.</p>
+</blockquote>
 
 
 

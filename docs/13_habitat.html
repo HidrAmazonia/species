@@ -334,7 +334,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="fu">write_tsv</span>(all_reg_sum, <span class="st">"data/derived_data/ducke_habitat.tsv"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
-<p>We did a Poisson generalized linear model (GLM) for each species independently considering number of trees per plot with the logarithm of the height above nearest drainage [log(HAND+1)] as the sole descriptor. We then classified significant estimate as plateau specialists for positive estimates and bottomland specialists for negative estimates. For the non significant relationships we classified the one with an estimate close to zero (+-0.1) as generalists, and the rest as undetermined. Some GLM had difficulties to converge, we thus further classified 0 and 1 p.values as undetermined for security.</p>
+<p>We did a Poisson generalized linear model (GLM) for each species independently considering number of trees per plot with the logarithm of the height above nearest drainage [log(HAND+1)] as the sole descriptor. We then classified significant estimate as plateau specialists for positive estimates and bottomland specialists for negative estimates. For the non significant relationships we classified the one with an estimate close to zero (+-0.1) as generalists, and the rest as undetermined. Some GLM had difficulties to converge, we thus further classified 0 and 1 p.values as undetermined for a conservative approach.</p>
 <div class="cell">
 <details class="code-fold">
 <summary>Code</summary>
@@ -401,7 +401,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="13_habitat_files/figure-html/unnamed-chunk-1-1.png" class="img-fluid figure-img" width="672"></p>
+<p><img src="13_habitat_files/figure-html/estimates-1.png" class="img-fluid figure-img" width="672"></p>
 </figure>
 </div>
 </div>

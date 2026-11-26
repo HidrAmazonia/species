@@ -27,7 +27,7 @@ all_reg_sum <- all_reg |>
 write_tsv(all_reg_sum, "data/derived_data/ducke_habitat.tsv")
 ```
 
-We did a Poisson generalized linear model (GLM) for each species independently considering number of trees per plot with the logarithm of the height above nearest drainage \[log(HAND+1)\] as the sole descriptor. We then classified significant estimate as plateau specialists for positive estimates and bottomland specialists for negative estimates. For the non significant relationships we classified the one with an estimate close to zero (+-0.1) as generalists, and the rest as undetermined. Some GLM had difficulties to converge, we thus further classified 0 and 1 p.values as undetermined for security.
+We did a Poisson generalized linear model (GLM) for each species independently considering number of trees per plot with the logarithm of the height above nearest drainage \[log(HAND+1)\] as the sole descriptor. We then classified significant estimate as plateau specialists for positive estimates and bottomland specialists for negative estimates. For the non significant relationships we classified the one with an estimate close to zero (+-0.1) as generalists, and the rest as undetermined. Some GLM had difficulties to converge, we thus further classified 0 and 1 p.values as undetermined for a conservative approach.
 
 ```{r set}
 #| message: false
@@ -47,7 +47,8 @@ habitat |>
   knitr::kable(caption = "Number of species per habitat specialisation")
 ```
 
-```{r}
+```{r estimates}
+#| message: false
 habitat |> 
   ggplot(aes(habitat, estimate, fill = habitat)) +
   geom_violin() +

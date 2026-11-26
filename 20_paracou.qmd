@@ -3,5 +3,5 @@
 Following pages are made for all analyses for Paracou pre junction with Ducke. Right now the include:
 
 - **abundance**: species abundance computation
-
+- **habitat**: species habitat computation
 - **traits**: functional traits gathering for Paracou species

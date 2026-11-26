@@ -1,6 +1,6 @@
 # Common {.unnumbered}
 
-In this page, we ...
+In this page, we compare common species across sites with both abundance and habitat
 
 ```{r prep}
 #| eval: false
@@ -90,5 +90,3 @@ data |>
   arrange(habitat) |> 
   knitr::kable()
 ```
-
-## 

@@ -1,6 +1,6 @@
 # Introduction {.unnumbered}
 
-Exploration of Ducke and Paracou species data (inventory for now, hopefully other data including traits to come).
+Exploration of Ducke and Paracou species data (mainly inventory and topography for now, hopefully other data including traits to come but already a bit for Paracou).
 
 ## Poeple
 

@@ -6,6 +6,7 @@ In this page, we have a look to existing trait data for common species between s
 - across **abundances**
 - across **habitats**
 - across **both** abundances and habitats
+- **ordination**
 
 ```{r set}
 #| message: false
