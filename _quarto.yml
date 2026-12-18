@@ -27,7 +27,6 @@ book:
       - 35_traits.qmd
   appendices:
     - 91_literature.qmd
-    - 92_test.qmd
     - 99_references.qmd
 
 bibliography: references.bib
