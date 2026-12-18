@@ -1,0 +1,328 @@
+# Test {.unnumbered}
+
+```{r set}
+#| message: false
+library(tidyverse)
+```
+
+Working at genus level first based on my article result. First test with *Protium.*
+
+## Inventory
+
+```{r inv}
+#| message: false
+#| warning: false
+env <- readxl::read_xls("data/raw_data/ducke/plotsducke_ambientes_completo2.xls", 2) |> 
+  rename(plot = parcela, hand = hand30, sand = Areia) |>
+  select(plot, altitude, hand, sand)
+inventory <- read_csv("data/raw_data/ducke/Ducke full plot recensus data.csv") |> 
+  rename_all(tolower) |> 
+  select(treeid, `tag no`, `plot name`, `sub plot t1`, `sub plot t2`, x, y,
+         family, genus, species, d4, f1, f2, `census date`) |> 
+  mutate(`sub plot t2` = toupper(`sub plot t2`)) |> 
+  mutate(subplot_size = `sub plot t1`,
+         subplot_side = `sub plot t2`) |> 
+  mutate(year = round(`census date`)) |> 
+  separate(`plot name`, c("plot"), sep = ";") |> 
+  mutate(plot = gsub("Plot ", "", plot)) |> 
+  rename(id = treeid, diameter = d4, dead = f1, alive = f2, tag = `tag no`) |> 
+  select(year, plot, subplot_size, subplot_side,
+         id, tag, x, y, family, genus, species, diameter, alive, dead) |> 
+  mutate(alive = ifelse(alive == 1, 1, 0)) |> 
+  mutate(dead = ifelse(dead == 0, 1, 0)) |> 
+  filter(subplot_size != 3, !is.na(subplot_size)) |> 
+  filter(y < 21, y > -21, x < 450) |> 
+  mutate(y = ifelse(subplot_side == "E", -y, y)) |> 
+  mutate(plot = ifelse(plot == "LO1T0", "LO1T0000", plot)) |>
+  left_join(env)
+```
+
+```{r growth}
+#| message: false
+growth <- inventory |> 
+  filter(alive == 1) |> 
+  group_by(id) |> 
+  arrange(year) |> 
+  mutate(agr = (diameter-lag(diameter))/(year-lag(year))) |> 
+  na.omit() |> 
+  filter(agr > 0, agr < 100)
+growth |> 
+  filter(genus == "Protium") |> 
+  ggplot(aes(diameter, agr)) +
+  geom_point(alpha = .1) +
+  theme_bw() +
+  geom_smooth() +
+  scale_y_log10()
+```
+
+## Traits
+
+```{r}
+#| message: false
+#| warning: false
+traits <- readxl::read_xlsx("data/raw_data/ducke/traits for analysis.xlsx") |> 
+  rename_all(tolower) |> 
+  rename(tag = "# arvore") |> 
+  select(-species_new, -family, -genus, -epitet) |> 
+  gather(trait, value, -tag, -plot,
+         -height, -lighttree) |> 
+  mutate(value = as.numeric(value), height = as.numeric(height),
+         lighttree = as.numeric(lighttree), tag = as.character(tag)) |> 
+  mutate(plot = gsub("_", "T", plot)) |> 
+  left_join(select(inventory, id, tag, plot, family, genus, species) |> 
+  unique(), by = c("tag", "plot")) |> 
+  na.omit()
+```
+
+```{r}
+traits |> 
+  filter(genus == "Protium") |> 
+  filter(trait == "wd") |> 
+  ggplot(aes(height, value)) +
+  geom_point() +
+  theme_bw() 
+```
+
+## Genus growth
+
+```{r}
+#| eval: false
+library(cmdstanr)
+library(bayesplot)
+mdata <- growth |> 
+  filter(genus == "Protium")
+ldata <- list(
+  N = nrow(mdata),
+  agr = mdata$agr,
+  diameter = mdata$diameter
+)
+model <- cmdstan_model("model/growth_single.stan")
+fit <- model$sample(
+  data = ldata,
+  output_dir = "chains/growth_single/",
+  chains = 4, parallel_chains = 4
+)
+fit$draws(c("gmax", "dopt", "ks")) |> 
+  mcmc_trace()
+fit$summary(c("gmax", "dopt", "ks")) |> 
+  write_tsv("data/derived_data/growth_single.tsv")
+```
+
+```{r}
+read_tsv("data/derived_data/growth_single.tsv") |> 
+  select(variable, median, q5, q95) |> 
+  gather(metric, value, -variable) |> 
+  mutate(variable = paste0(variable, "_", metric)) |> 
+  select(-metric) |> 
+  pivot_wider(names_from = variable, values_from = value) |> 
+  mutate(diameter = list(1:1000)) |> 
+  unnest(diameter) |> 
+  mutate(agr = gmax_median*exp(-0.5*(log(diameter/dopt_median)/ks_median)^2)) |> 
+  ggplot(aes(diameter, agr)) +
+  geom_point(data = filter(growth, genus == "Protium"), alpha = .1) +
+  geom_line(col = "red") +
+  theme_bw() +
+  scale_y_log10()
+```
+
+## Delta growth
+
+```{r}
+pars <- read_tsv("data/derived_data/growth_single.tsv") |> 
+  select(variable, median) |> 
+  pivot_wider(names_from = variable, values_from = median) |> 
+  mutate(genus = "Protium")
+delta_growth <- filter(growth, genus == "Protium") |> 
+  left_join(pars) |> 
+  mutate(agr_p = gmax*exp(-0.5*(log(diameter/dopt)/ks)^2)) |> 
+  mutate(delta_growth = log(agr_p) - log(agr))
+ggplot(delta_growth, aes(delta_growth)) +
+  geom_histogram() +
+  theme_bw()
+```
+
+## Delta trait
+
+2014 to January 2016
+
+```{r}
+#| message: false
+delta_trait <- traits |> 
+  filter(genus == "Protium") |> 
+  filter(trait == "wd") |> 
+  mutate(mean = mean(value)) |> 
+  mutate(delta_trait = mean - value) |> 
+  select(id, tag, plot, height, mean, delta_trait)
+ggplot(delta_trait, aes(delta_trait)) +
+  geom_histogram() +
+  theme_bw()
+```
+
+## Comparing deltas
+
+```{r}
+delta_trait |> 
+  left_join(filter(delta_growth, year %in% 2015:2016)) |> 
+  na.omit() |> 
+  ggplot(aes(delta_trait, delta_growth)) +
+  geom_point() +
+  theme_bw() +
+  ggpmisc::stat_poly_line() +
+  ggpmisc::stat_poly_eq(ggpmisc::use_label("adj.R2", "P", "n", sep = "*\"; \"*"))
+```
+
+## Multi-species or genera
+
+```{r}
+growth_sub <- growth |> 
+  filter(plot %in% traits$plot) |> 
+  filter(genus %in% traits$genus) |> 
+  group_by(genus) |> 
+  filter(n() > 500) |> 
+  ungroup() |> 
+  mutate(genus_num = as.numeric(as.factor(genus)))
+```
+
+```{r}
+#| eval: false
+library(cmdstanr)
+library(bayesplot)
+ldata <- list(
+  N = nrow(growth_sub),
+  S = max(growth_sub$genus_num),
+  agr = growth_sub$agr,
+  diameter = growth_sub$diameter,
+  species = growth_sub$genus_num
+)
+model <- cmdstan_model("model/growth.stan")
+fit <- model$sample(
+  data = ldata,
+  output_dir = "chains/growth/",
+  chains = 4, parallel_chains = 4
+)
+mcmc_trace(fit$draws(c("lp__")))
+fit$summary(c("gmax", "dopt", "ks")) |> 
+  separate(variable, c("parameter", "genus_num")) |>
+  mutate(genus_num = as.numeric(genus_num)) |> 
+  left_join(select(growth_sub, genus, genus_num) |> unique()) |>
+  write_tsv("data/derived_data/growth.tsv")
+```
+
+```{r}
+read_tsv("data/derived_data/growth.tsv") |> 
+  select(genus, parameter, median) |> 
+  pivot_wider(names_from = parameter, values_from = median) |> 
+  mutate(diameter = list(1:1000)) |> 
+  unnest(diameter) |> 
+  mutate(agr = gmax*exp(-0.5*(log(diameter/dopt)/ks)^2)) |> 
+  ggplot(aes(diameter, agr, col = genus)) +
+  geom_line() +
+  theme_bw() +
+  scale_y_log10() +
+  scale_color_discrete(guide = "none")
+```
+
+```{r}
+pars <- read_tsv("data/derived_data/growth.tsv") |> 
+  select(genus, parameter, median) |> 
+  pivot_wider(names_from = parameter, values_from = median)
+delta_growth <- growth_sub |> 
+  left_join(pars) |> 
+  mutate(agr_p = gmax*exp(-0.5*(log(diameter/dopt)/ks)^2)) |> 
+  mutate(delta_growth = log(agr_p) - log(agr))
+ggplot(delta_growth, aes(delta_growth)) +
+  geom_histogram() +
+  theme_bw() +
+  facet_wrap(~ genus)
+```
+
+```{r}
+#| message: false
+delta_trait <- traits |> 
+  filter(genus %in% growth_sub$genus) |> 
+  filter(trait == "wd") |> 
+  mutate(mean = mean(value)) |> 
+  mutate(delta_trait = log(mean) - log(value)) |> 
+  select(genus, id, tag, plot, height, mean, delta_trait)
+ggplot(delta_trait, aes(delta_trait)) +
+  geom_histogram() +
+  theme_bw() +
+  facet_wrap(~ genus)
+```
+
+```{r}
+delta_trait |> 
+  left_join(filter(delta_growth, year %in% 2015:2016)) |> 
+  na.omit() |> 
+  ggplot(aes(delta_trait, delta_growth)) +
+  geom_point() +
+  theme_bw() +
+  ggpmisc::stat_poly_line() +
+  ggpmisc::stat_poly_eq(ggpmisc::use_label("adj.R2", "P", "n", sep = "*\"; \"*"))
+```
+
+```{r}
+delta_trait |> 
+  left_join(filter(delta_growth, year %in% 2015:2016)) |> 
+  na.omit() |> 
+  group_by(genus) |> 
+  filter(n() > 20) |> 
+  ggplot(aes(delta_trait, delta_growth)) +
+  geom_point() +
+  theme_bw() +
+  ggpmisc::stat_poly_line() +
+  facet_wrap(~ genus) +
+  ggpmisc::stat_poly_eq(ggpmisc::use_label("adj.R2", "P", "n", sep = "*\"; \"*")) 
+```
+
+```{r}
+delta_trait <- traits |> 
+  filter(genus %in% growth_sub$genus) |> 
+  group_by(trait) |> 
+  mutate(mean = mean(value)) |> 
+  mutate(delta_trait = mean - value) |> 
+  select(genus, id, tag, plot, height, trait, mean, delta_trait)
+all_reg <- delta_trait |> 
+  left_join(filter(delta_growth, year %in% 2015:2016)) |> 
+  na.omit() |> 
+  group_by(trait, genus) %>%
+  filter(n() > 20) |> 
+  nest() |> 
+  mutate(
+    model = map(data, ~ lm(delta_growth ~ delta_trait, data = .x))
+  )
+all_reg |> 
+  mutate(coefs = map(model, ~broom::tidy(.x, conf.int = TRUE, conf.level = 0.90))) %>% 
+  unnest(coefs) |> 
+  select(-data, -model) |> 
+  filter(term != "(Intercept)") |> 
+  filter(p.value <= 0.05)
+```
+
+
+```{r}
+delta_trait |> 
+  filter(trait == "barkd") |> 
+  left_join(filter(delta_growth, year %in% 2015:2016)) |> 
+  na.omit() |> 
+  ggplot(aes(delta_trait, delta_growth)) +
+  geom_point() +
+  theme_bw() +
+  ggpmisc::stat_poly_line() +
+  ggpmisc::stat_poly_eq(ggpmisc::use_label("adj.R2", "P", "n", sep = "*\"; \"*"))
+```
+
+```{r}
+delta_trait |> 
+  filter(trait == "barkd") |> 
+  left_join(filter(delta_growth, year %in% 2015:2016)) |> 
+  na.omit() |> 
+  group_by(genus) |> 
+  filter(n() > 20) |> 
+  ggplot(aes(delta_trait, delta_growth)) +
+  geom_point() +
+  theme_bw() +
+  ggpmisc::stat_poly_line() +
+  facet_wrap(~ genus) +
+  ggpmisc::stat_poly_eq(ggpmisc::use_label("adj.R2", "P", "n", sep = "*\"; \"*")) 
+```
